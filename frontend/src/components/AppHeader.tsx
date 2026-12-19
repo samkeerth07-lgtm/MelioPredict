@@ -11,7 +11,7 @@ type AppHeaderProps = {
 
 export function AppHeader({ backTo, backLabel, actionTo, actionLabel }: AppHeaderProps) {
   const { i18n } = useTranslation();
-  const isTelugu = i18n.language.toLowerCase().startsWith("te");
+  const isTelugu = (i18n?.language ?? "en").toLowerCase().startsWith("te");
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
