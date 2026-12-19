@@ -6,77 +6,102 @@ export type PredictionInput = {
   exposure: Record<string, boolean>;
 };
 
-export type PredictionResult = {
-  disease: string;
-  riskPercentage: number;
-  confidenceScore: number;
-  riskLevel: "High" | "Low";
-  features: { name: string; weight: number }[];
+export type ClinicalPredictionResponse = {
+  prediction: string;
+  probability: number;
+  risk_probability?: number;
 };
 
-const WEIGHTS: Record<string, number> = {
-  fever: 8,
-  weakness: 5,
-  skinRedness: 6,
-  skinSwelling: 6,
-  skinUlcer: 9,
-  jointPain: 5,
-  difficultyMoving: 4,
-  persistentCough: 7,
-  diabetes: 12,
-  kidneyDisease: 10,
-  lungDisease: 9,
-  immuneDisorder: 11,
-  soilContact: 10,
-  floodWater: 12,
-  farmingActivity: 8,
-  openWound: 11,
-  rainExposure: 6,
+export type ImagePredictionResult = {
+  success?: boolean;
+  error?: string;
+  prediction?: string;
+  raw_class?: string;
+  confidence?: number;
+  lesion_probability?: number;
+  is_suspicious_lesion?: boolean;
+  is_melioidosis?: boolean;
+  message?: string;
+  disclaimer?: string;
+  probabilities?: Record<string, number>;
 };
 
-const LABELS: Record<string, string> = {
-  fever: "Fever",
-  weakness: "Weakness",
-  skinRedness: "Skin Redness",
-  skinSwelling: "Skin Swelling",
-  skinUlcer: "Skin Ulcer",
-  jointPain: "Joint Pain",
-  difficultyMoving: "Difficulty Moving",
-  persistentCough: "Persistent Cough",
-  diabetes: "Diabetes",
-  kidneyDisease: "Kidney Disease",
-  lungDisease: "Lung Disease",
-  immuneDisorder: "Immune Disorder",
-  soilContact: "Soil Contact",
-  floodWater: "Flood Water Exposure",
-  farmingActivity: "Farming Activity",
-  openWound: "Open Wound",
-  rainExposure: "Rain Exposure",
+export type MultimodalAssessment = {
+  final_score: number;
+  final_prediction: "High Risk" | "Low Risk";
+  clinical_risk_score: number;
+  lesion_risk_score: number | null;
+  weights: { clinical: number; vision: number };
+  fusion_mode: "multimodal_weighted" | "clinical_only";
+  clinical_gated: boolean;
 };
 
-export function predict(input: PredictionInput): PredictionResult {
-  const all = { ...input.symptoms, ...input.history, ...input.exposure };
-  let score = 0;
-  const contributing: { name: string; weight: number }[] = [];
-  for (const [key, active] of Object.entries(all)) {
-    if (active && WEIGHTS[key]) {
-      score += WEIGHTS[key];
-      contributing.push({ name: LABELS[key] ?? key, weight: WEIGHTS[key] });
-    }
+export const CLINICAL_WEIGHT = 0.65;
+export const VISION_WEIGHT = 0.35;
+
+/**
+ * Computes the true probability of High Risk [0, 100] from a tabular API response.
+ * Supports both `risk_probability` (v2.1+) and legacy `probability` + `prediction`.
+ */
+export function extractClinicalRiskPct(res: ClinicalPredictionResponse): number {
+  if (typeof res.risk_probability === "number") {
+    return res.risk_probability;
   }
-  if (input.age >= 45) score += 6;
-  if (input.age >= 60) score += 4;
+  return res.prediction === "High Risk"
+    ? res.probability
+    : Math.max(0, Math.min(100, 100 - res.probability));
+}
 
-  const max = Object.values(WEIGHTS).reduce((a, b) => a + b, 0) + 10;
-  const risk = Math.min(98, Math.round((score / max) * 130));
-  const confidence = Math.min(97, 60 + contributing.length * 2);
-  contributing.sort((a, b) => b.weight - a.weight);
+/**
+ * Client-side mirror of backend/app.py `compute_multimodal_score` used as a
+ * seamless fallback when speaking to an endpoint that does not return `multimodal`.
+ */
+export function computeMultimodalScore(
+  clinicalRes: ClinicalPredictionResponse,
+  imageRes: ImagePredictionResult | null,
+  hasSkinUlcer = false,
+): MultimodalAssessment {
+  const clinicalRisk = extractClinicalRiskPct(clinicalRes);
 
+  if (imageRes && imageRes.success) {
+    let lesionProb: number;
+    if (typeof imageRes.lesion_probability === "number") {
+      lesionProb = imageRes.lesion_probability;
+    } else if (imageRes.is_suspicious_lesion || imageRes.is_melioidosis) {
+      lesionProb = Number(imageRes.confidence ?? 0);
+    } else {
+      lesionProb = Math.max(0, 100 - Number(imageRes.confidence ?? 100));
+    }
+
+    const rawScore = CLINICAL_WEIGHT * clinicalRisk + VISION_WEIGHT * lesionProb;
+    let finalScore = rawScore;
+    let gated = false;
+
+    if (clinicalRisk < 20 && !hasSkinUlcer && rawScore > 45) {
+      finalScore = 45;
+      gated = true;
+    }
+
+    const rounded = Math.round(finalScore * 100) / 100;
+    return {
+      final_score: rounded,
+      final_prediction: rounded >= 50 ? "High Risk" : "Low Risk",
+      clinical_risk_score: Math.round(clinicalRisk * 100) / 100,
+      lesion_risk_score: Math.round(lesionProb * 100) / 100,
+      weights: { clinical: CLINICAL_WEIGHT, vision: VISION_WEIGHT },
+      fusion_mode: "multimodal_weighted",
+      clinical_gated: gated,
+    };
+  }
+
+  const rounded = Math.round(clinicalRisk * 100) / 100;
   return {
-    disease: "Melioidosis (Burkholderia pseudomallei infection)",
-    riskPercentage: risk,
-    confidenceScore: confidence,
-    riskLevel: risk >= 50 ? "High" : "Low",
-    features: contributing.slice(0, 6),
+    final_score: rounded,
+    final_prediction: rounded >= 50 ? "High Risk" : "Low Risk",
+    clinical_risk_score: rounded,
+    lesion_risk_score: null,
+    weights: { clinical: 1, vision: 0 },
+    fusion_mode: "clinical_only",
+    clinical_gated: false,
   };
 }

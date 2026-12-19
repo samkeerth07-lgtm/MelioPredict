@@ -1,89 +1,94 @@
 import "../i18n";
 import { useTranslation } from "react-i18next";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Activity, Stethoscope, Sparkles } from "lucide-react";
+import { ArrowRight, ClipboardList, Image as ImageIcon, ShieldCheck, Stethoscope } from "lucide-react";
+import { AppHeader } from "@/components/AppHeader";
 
 export const Route = createFileRoute("/")({
   component: Home,
 });
 
 function Home() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen flex flex-col bg-background">
+      <AppHeader actionTo="/predict" actionLabel={t("startPrediction")} />
 
-      {/* Header */}
-      <header className="border-b border-border bg-card/70 backdrop-blur sticky top-0 z-10">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-
-          <div className="flex items-center gap-4">
-
-            {/* Language Switcher */}
-            <select
-              value={i18n.language}
-              onChange={(e) => i18n.changeLanguage(e.target.value)}
-              className="border rounded-lg px-3 py-2 text-black"
-            >
-              <option value="en">English</option>
-              <option value="te">తెలుగు</option>
-            </select>
-
-            <div className="h-9 w-9 rounded-lg bg-primary text-primary-foreground grid place-items-center">
-              <Activity className="h-5 w-5" />
+      <main className="flex-1">
+        {/* Clean Clinical Hero */}
+        <section className="border-b border-border" style={{ background: "var(--gradient-hero)" }}>
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 py-16 sm:py-24 text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3.5 py-1 text-xs font-medium text-muted-foreground mb-6">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              {t("aiPowered")}
             </div>
 
-            <span className="font-semibold text-foreground">
-              MelioPredict
-            </span>
+            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-foreground leading-tight">
+              {t("title")}
+            </h1>
 
+            <p className="mt-5 text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+              {t("description")}
+            </p>
+
+            <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <Link
+                to="/predict"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-6 py-3 text-sm sm:text-base font-semibold shadow-sm hover:opacity-95 transition"
+              >
+                <Stethoscope className="h-4 w-4" />
+                {t("startPrediction")}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
+        </section>
 
-          <Link
-            to="/predict"
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            {t("startPrediction")} →
-          </Link>
+        {/* Simple 3-Step Workflow Overview */}
+        <section className="max-w-5xl mx-auto px-4 sm:px-6 py-14">
+          <div className="grid sm:grid-cols-3 gap-5">
+            <div className="rounded-xl border border-border bg-card p-6" style={{ boxShadow: "var(--shadow-medical)" }}>
+              <div className="h-9 w-9 rounded-lg bg-accent text-accent-foreground grid place-items-center mb-4">
+                <ClipboardList className="h-4 w-4" />
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Step 01</p>
+              <h2 className="mt-1 text-base font-semibold text-foreground">{t("symptoms")} & {t("exposureHistory")}</h2>
+              <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
+                {t("riskAssessmentDesc")}
+              </p>
+            </div>
 
+            <div className="rounded-xl border border-border bg-card p-6" style={{ boxShadow: "var(--shadow-medical)" }}>
+              <div className="h-9 w-9 rounded-lg bg-accent text-accent-foreground grid place-items-center mb-4">
+                <ImageIcon className="h-4 w-4" />
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Step 02</p>
+              <h2 className="mt-1 text-base font-semibold text-foreground">{t("uploadImage")}</h2>
+              <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
+                {t("imageAnalysisDesc")}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border bg-card p-6" style={{ boxShadow: "var(--shadow-medical)" }}>
+              <div className="h-9 w-9 rounded-lg bg-accent text-accent-foreground grid place-items-center mb-4">
+                <Stethoscope className="h-4 w-4" />
+              </div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Step 03</p>
+              <h2 className="mt-1 text-base font-semibold text-foreground">{t("combinedRiskScore")}</h2>
+              <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">
+                {t("multimodalMode")}
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-border bg-card/60">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 text-xs text-muted-foreground text-center">
+          {t("experimentalDisclaimer")}
         </div>
-      </header>
-
-      {/* Hero Section */}
-
-      <section
-        className="relative overflow-hidden"
-        style={{ background: "var(--gradient-hero)" }}
-      >
-        <div className="max-w-6xl mx-auto px-6 py-24 text-center text-primary-foreground">
-
-          <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-xs font-medium backdrop-blur mb-6">
-            <Sparkles className="h-3.5 w-3.5" />
-            {t("aiPowered")}
-          </div>
-
-          <h1 className="text-4xl md:text-6xl font-bold tracking-tight">
-            {t("title")}
-          </h1>
-
-          <p className="mt-6 text-lg md:text-xl text-white/85 max-w-2xl mx-auto">
-            {t("description")}
-          </p>
-
-          <div className="mt-10">
-            <Link
-              to="/predict"
-              className="inline-flex items-center gap-2 rounded-lg bg-white text-primary px-8 py-4 text-base font-semibold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all"
-            >
-              {t("startPrediction")}
-              <Stethoscope className="h-5 w-5" />
-            </Link>
-          </div>
-
-        </div>
-      </section>
-
-
+      </footer>
     </div>
   );
 }

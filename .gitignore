@@ -1,0 +1,17 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/.venv/
+backend/.venv311/
+backend/.keras_cache/
+
+# Large local datasets & archives (do not commit raw image datasets)
+dataset/
+dataset.zip
+*.zip
+
+# Editor & OS files
+.vscode/
+.DS_Store
+Thumbs.db

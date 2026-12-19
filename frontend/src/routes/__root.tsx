@@ -78,10 +78,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Melioidosis Disease Risk Prediction" },
-      { name: "description", content: "AI-powered risk assessment tool for early detection of Melioidosis disease based on symptoms, medical history and exposure factors." },
+      {
+        name: "description",
+        content:
+          "AI-powered risk assessment tool for early detection of Melioidosis disease based on symptoms, medical history and exposure factors.",
+      },
       { name: "author", content: "MelioPredict" },
       { property: "og:title", content: "Melioidosis Disease Risk Prediction" },
-      { property: "og:description", content: "AI-powered risk assessment for Melioidosis disease." },
+      {
+        property: "og:description",
+        content: "AI-powered risk assessment for Melioidosis disease.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
