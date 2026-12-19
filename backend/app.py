@@ -35,12 +35,62 @@ app.add_middleware(
 
 # Safe path for tabular clinical model
 TABULAR_MODEL_PATH = os.path.join(CURRENT_DIR, "model.pkl")
+DATASET_PATH = os.path.join(CURRENT_DIR, "dataset.csv")
 tabular_model = None
-if os.path.isfile(TABULAR_MODEL_PATH):
-    try:
-        tabular_model = joblib.load(TABULAR_MODEL_PATH)
-    except Exception as e:
-        print(f"Warning: Failed to load tabular model from {TABULAR_MODEL_PATH}: {e}")
+tabular_model_error: Optional[str] = None
+
+
+def _load_or_train_tabular_model():
+    """Load model.pkl, falling back to training from dataset.csv on version mismatch."""
+    global tabular_model_error
+    load_error: Optional[str] = None
+
+    if os.path.isfile(TABULAR_MODEL_PATH):
+        try:
+            return joblib.load(TABULAR_MODEL_PATH)
+        except Exception as e:
+            load_error = f"Failed to load model.pkl: {e}"
+            print(f"Warning: {load_error}")
+
+    if os.path.isfile(DATASET_PATH):
+        try:
+            from sklearn.ensemble import RandomForestClassifier
+            from sklearn.model_selection import train_test_split
+
+            df = pd.read_csv(DATASET_PATH)
+            X = df.drop("risk", axis=1)
+            y = df["risk"]
+            X_train, _, y_train, _ = train_test_split(
+                X, y, test_size=0.2, random_state=42, stratify=y
+            )
+            clf = RandomForestClassifier(
+                n_estimators=200,
+                max_depth=12,
+                min_samples_leaf=4,
+                class_weight="balanced",
+                random_state=42,
+            )
+            clf.fit(X_train, y_train)
+            try:
+                joblib.dump(clf, TABULAR_MODEL_PATH)
+            except Exception as save_err:
+                print(f"Warning: Could not cache retrained model to {TABULAR_MODEL_PATH}: {save_err}")
+            print("Loaded tabular model by training from dataset.csv.")
+            return clf
+        except Exception as train_err:
+            tabular_model_error = (
+                f"{load_error}; fallback training failed: {train_err}"
+                if load_error
+                else f"Fallback training failed: {train_err}"
+            )
+            print(f"Warning: {tabular_model_error}")
+            return None
+
+    tabular_model_error = load_error or f"Neither {TABULAR_MODEL_PATH} nor {DATASET_PATH} found."
+    return None
+
+
+tabular_model = _load_or_train_tabular_model()
 
 ALLOWED_IMAGE_TYPES = {
     "image/jpeg",
@@ -201,6 +251,7 @@ def model_status():
         "tabular_model": {
             "loaded": tabular_model is not None,
             "path": TABULAR_MODEL_PATH,
+            "error": tabular_model_error,
         },
         "deep_learning_image_model": {
             "loaded": image_classifier.is_loaded,
