@@ -1,18 +1,36 @@
 """
 Prediction module for Skin Lesion Image Anomaly / Suspicion Classification.
-Loads a trained TensorFlow/Keras model once, preprocesses user images,
-and returns classification results ("Suspicious Skin Lesion" vs. "Normal / Non-Suspicious Skin")
-with calibrated lesion probability for multimodal fusion with clinical symptoms.
+Loads a lightweight TFLite (LiteRT) model when available—or falls back to
+TensorFlow/Keras—preprocesses user images, and returns classification results
+("Suspicious Skin Lesion" vs. "Normal / Non-Suspicious Skin") with calibrated
+lesion probability for multimodal fusion with clinical symptoms.
 """
 
 import io
 import json
 import os
+import threading
 from typing import Dict, Any, Union, Optional
 from PIL import Image
 import numpy as np
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _get_tflite_interpreter_cls():
+    try:
+        from ai_edge_litert.interpreter import Interpreter
+
+        return Interpreter
+    except ImportError:
+        pass
+
+    try:
+        import tensorflow as tf
+
+        return tf.lite.Interpreter
+    except ImportError:
+        return None
 
 
 def _configure_keras_home():
@@ -25,14 +43,6 @@ def _configure_keras_home():
         cache_dir = os.path.join(BACKEND_DIR, ".keras_cache")
         os.makedirs(cache_dir, exist_ok=True)
         os.environ.setdefault("KERAS_HOME", cache_dir)
-
-
-_configure_keras_home()
-
-try:
-    import tensorflow as tf
-except ImportError:
-    tf = None
 
 
 def _is_positive_lesion_label(label: str) -> bool:
@@ -56,10 +66,20 @@ class MelioidosisImageClassifier:
 
     def __init__(self, model_path: Optional[str] = None):
         self.backend_dir = BACKEND_DIR
-        self.model_path = model_path or os.path.join(self.backend_dir, "melioidosis_classifier.keras")
+        if model_path:
+            self.model_path = model_path
+        else:
+            tflite_default = os.path.join(self.backend_dir, "melioidosis_classifier.tflite")
+            keras_default = os.path.join(self.backend_dir, "melioidosis_classifier.keras")
+            self.model_path = tflite_default if os.path.isfile(tflite_default) else keras_default
+
         self.classes_path = os.path.splitext(self.model_path)[0] + "_classes.json"
 
         self.model = None
+        self.interpreter = None
+        self._input_details = None
+        self._output_details = None
+        self._infer_lock = threading.Lock()
         self.class_names = ["normal_skin", "suspicious_lesion"]
         self.img_size = (224, 224)
         self.is_loaded = False
@@ -83,15 +103,44 @@ class MelioidosisImageClassifier:
 
     def _load_model(self):
         if not os.path.isfile(self.model_path):
-            h5_path = os.path.splitext(self.model_path)[0] + ".h5"
-            if os.path.isfile(h5_path):
-                self.model_path = h5_path
+            stem = os.path.splitext(self.model_path)[0]
+            for ext in (".tflite", ".keras", ".h5"):
+                candidate = stem + ext
+                if os.path.isfile(candidate):
+                    self.model_path = candidate
+                    break
             else:
                 self.is_loaded = False
                 return
 
-        if tf is None:
-            print("Notice: TensorFlow not installed. Image classifier model cannot be loaded.")
+        if self.model_path.endswith(".tflite"):
+            interpreter_cls = _get_tflite_interpreter_cls()
+            if interpreter_cls is None:
+                print("Notice: Neither ai-edge-litert nor TensorFlow is installed for TFLite.")
+                self.is_loaded = False
+                return
+            try:
+                print(f"Loading TFLite model from: {self.model_path}...")
+                self.interpreter = interpreter_cls(model_path=self.model_path)
+                self.interpreter.allocate_tensors()
+                self._input_details = self.interpreter.get_input_details()
+                self._output_details = self.interpreter.get_output_details()
+                shape = self._input_details[0].get("shape")
+                if shape is not None and len(shape) == 4 and shape[1] > 0 and shape[2] > 0:
+                    self.img_size = (int(shape[1]), int(shape[2]))
+                self.is_loaded = True
+                print("TFLite model loaded successfully.")
+                return
+            except Exception as e:
+                print(f"Error loading TFLite model from '{self.model_path}': {e}")
+                self.is_loaded = False
+                return
+
+        _configure_keras_home()
+        try:
+            import tensorflow as tf
+        except ImportError:
+            print("Notice: TensorFlow not installed. Keras image classifier model cannot be loaded.")
             self.is_loaded = False
             return
 
@@ -136,7 +185,7 @@ class MelioidosisImageClassifier:
         Returns predicted class, confidence percentage, lesion probability,
         and per-class probability distribution.
         """
-        if not self.is_loaded or self.model is None:
+        if not self.is_loaded or (self.interpreter is None and self.model is None):
             return {
                 "success": False,
                 "error": "MODEL_NOT_AVAILABLE",
@@ -152,7 +201,13 @@ class MelioidosisImageClassifier:
             }
 
         batch = self.preprocess_image(image_input)
-        raw_preds = self.model.predict(batch, verbose=0)[0]
+        if self.interpreter is not None:
+            with self._infer_lock:
+                self.interpreter.set_tensor(self._input_details[0]["index"], batch)
+                self.interpreter.invoke()
+                raw_preds = self.interpreter.get_tensor(self._output_details[0]["index"])[0]
+        else:
+            raw_preds = self.model.predict(batch, verbose=0)[0]
 
         pred_idx = int(np.argmax(raw_preds))
         confidence = float(raw_preds[pred_idx])

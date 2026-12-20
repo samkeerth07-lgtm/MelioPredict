@@ -233,7 +233,7 @@ def compute_multimodal_score(
     }
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def home():
     image_classifier = MelioidosisImageClassifier.get_instance()
     return {
