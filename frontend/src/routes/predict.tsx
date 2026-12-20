@@ -19,7 +19,7 @@ import {
   type MultimodalAssessment,
 } from "@/lib/prediction";
 
-const RENDER_API_URL = "https://meliopredict-backend.onrender.com";
+const RENDER_API_URL = "https://meliopredict-backend-sl8x.onrender.com";
 
 type MultimodalApiResponse = {
   clinical_result: ClinicalPredictionResponse;
